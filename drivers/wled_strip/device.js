@@ -3,7 +3,7 @@
 const Homey   = require('homey');
 const wled                  = require('../../lib/wled-api');
 const { assertValidIp }     = require('../../lib/wled-api');
-const { hsvToRgb, ctToRgb } = require('../../lib/color-utils');
+const { hsvToRgb, ctToRgb, rgbToHsv } = require('../../lib/color-utils');
 const { WledUdpSender, DEFAULT_PORT, gammaCorrect } = require('../../lib/wled-udp');
 
 // How often to poll WLED for current state (ms)
@@ -15,6 +15,14 @@ const TAIL_BRIGHTNESS = 0.35;
 // Shortest time between UDP frames, so the ESP's receive buffer keeps up
 const UDP_MIN_FRAME_MS = 2;
 const BLACK = [0, 0, 0];
+
+// After a colour change from Homey, the poll waits this long before it reads
+// the colour from WLED, so a change still on its way is not read back
+const COLOR_SETTLE_MS = 5_000;
+
+// Largest difference per channel (0–255, both colours at full brightness)
+// that still counts as the same colour: covers rounding, not a real change
+const COLOR_TOLERANCE = 6;
 
 class WledStripDevice extends Homey.Device {
 
@@ -30,6 +38,7 @@ class WledStripDevice extends Homey.Device {
     this._udpChecked   = false;
     this._udpPort      = DEFAULT_PORT;
     this._udpGamma     = 1;
+    this._colorSetAt   = 0;      // time of the last colour change from Homey
 
     // UDP realtime sender: one packet per animation frame instead of one HTTP request
     this._udp = new WledUdpSender();
@@ -176,16 +185,21 @@ class WledStripDevice extends Homey.Device {
     }
 
     this.log(`color → RGB [${rgb}] mode=${mode}`);
-    await this._wledPost({
-      bri: Math.round(dim * 255),
-      transition: 0,
-      // Reset segment 0 boundaries and clear the worm-tail segment (id:1)
-      // in case a cancelled animation left them in a non-default state.
-      seg: [
-        { id: 0, start: 0, stop: leds, col: [rgb, [0, 0, 0], [0, 0, 0]], fx: 0 },
-        { id: 1, start: 0, stop: 0 },
-      ],
-    });
+    this._colorSetAt = Date.now();
+    try {
+      await this._wledPost({
+        bri: Math.round(dim * 255),
+        transition: 0,
+        // Reset segment 0 boundaries and clear the worm-tail segment (id:1)
+        // in case a cancelled animation left them in a non-default state.
+        seg: [
+          { id: 0, start: 0, stop: leds, col: [rgb, [0, 0, 0], [0, 0, 0]], fx: 0 },
+          { id: 1, start: 0, stop: 0 },
+        ],
+      });
+    } finally {
+      this._colorSetAt = Date.now();
+    }
   }
 
   // ── Sliding effect (worm/snake) ───────────────────────────────────────────
@@ -360,6 +374,7 @@ class WledStripDevice extends Homey.Device {
 
   async _poll() {
     if (this._animating) return; // don't overwrite state mid-animation
+    const started = Date.now();
     try {
       const ip    = this.getStoreValue('address');
       const state = await wled.getState(ip);
@@ -369,12 +384,37 @@ class WledStripDevice extends Homey.Device {
       // SECURITY: clamp bri from untrusted WLED response to valid 0-255 range
       const bri = Math.max(0, Math.min(255, Number(state.bri) || 128));
       await this.setCapabilityValue('dim', bri / 255);
+      await this._syncColor(state, started)
+        .catch(err => this.error('Colour sync failed:', err.message));
       await this.setAvailable();
 
     } catch (err) {
       this.error('Poll failed:', err.message);
       await this.setUnavailable(this.homey.__('errors.offline_reason', { reason: err.message }));
     }
+  }
+
+  // Follow a colour set in the WLED app. While WLED shows the colour Homey
+  // has, nothing changes, so a warm white set in Homey keeps its mode.
+  async _syncColor(state, pollStarted) {
+    if (this._animating) return;
+    // A colour change from Homey may still be on its way to WLED
+    if (this._colorSetAt >= pollStarted - COLOR_SETTLE_MS) return;
+
+    // SECURITY: untrusted WLED response, accept only three integers 0-255
+    const col = state?.seg?.[0]?.col?.[0];
+    if (!Array.isArray(col) || col.length < 3) return;
+    const rgb = col.slice(0, 3).map(Number);
+    if (!rgb.every(c => Number.isInteger(c) && c >= 0 && c <= 255)) return;
+    if (rgb[0] + rgb[1] + rgb[2] === 0) return; // black says nothing about the colour
+
+    if (sameColor(rgb, this._effectParams().color)) return;
+
+    const { h, s } = rgbToHsv(...rgb);
+    this.log(`colour changed in WLED → RGB [${rgb}]`);
+    await this.setCapabilityValue('light_hue', h);
+    await this.setCapabilityValue('light_saturation', s);
+    await this.setCapabilityValue('light_mode', 'color');
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
@@ -418,6 +458,14 @@ class WledStripDevice extends Homey.Device {
     return new Promise(resolve => this.homey.setTimeout(resolve, ms));
   }
 
+}
+
+// Brightness is set by dim, not by the colour: compare both at full brightness
+function sameColor(a, b) {
+  const full = c => { const max = Math.max(...c) || 1; return c.map(x => x * 255 / max); };
+  const fa = full(a);
+  const fb = full(b);
+  return fa.every((x, i) => Math.abs(x - fb[i]) <= COLOR_TOLERANCE);
 }
 
 module.exports = WledStripDevice;

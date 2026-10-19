@@ -39,8 +39,9 @@ The number of LEDs is read from WLED when you add the device.
 | **Brightness** | Sets the WLED brightness. |
 | **Colour / Warm–Cool** | Sets the strip colour or white temperature. |
 
-Homey checks the on/off state and brightness on the WLED device every 30 seconds, so
-changes made in the WLED app show up in Homey.
+Homey checks the on/off state, brightness and colour on the WLED device every 30
+seconds, so changes made in the WLED app show up in Homey, and the next slide uses
+the colour you picked there.
 
 ### Settings
 
@@ -111,8 +112,9 @@ Antalet lysdioder hämtas från WLED när du lägger till enheten.
 | **Ljusstyrka** | Ställer in ljusstyrkan i WLED. |
 | **Färg / Varm–Kall** | Ställer in färg eller vit färgtemperatur. |
 
-Homey läser av på/av-läge och ljusstyrka från WLED-enheten var 30:e sekund, så
-ändringar som görs i WLED-appen syns i Homey.
+Homey läser av på/av-läge, ljusstyrka och färg från WLED-enheten var 30:e sekund, så
+ändringar som görs i WLED-appen syns i Homey, och nästa glidning använder färgen du
+valde där.
 
 ### Inställningar
 
