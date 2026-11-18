@@ -418,7 +418,9 @@ class WledStripDevice extends Homey.Device {
   // Primary colour of segment 0 from a WLED state reply, or null.
   // SECURITY: untrusted WLED response, accept only three integers 0-255
   _wledColor(state) {
-    const col = state?.seg?.[0]?.col?.[0];
+    // By id, not list position: WLED lists only active segments
+    const segs = Array.isArray(state?.seg) ? state.seg : [];
+    const col  = segs.find(s => s?.id === 0)?.col?.[0];
     if (!Array.isArray(col) || col.length < 3) return null;
     const rgb = col.slice(0, 3).map(Number);
     if (!rgb.every(c => Number.isInteger(c) && c >= 0 && c <= 255)) return null;
