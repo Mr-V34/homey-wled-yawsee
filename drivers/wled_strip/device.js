@@ -170,7 +170,6 @@ class WledStripDevice extends Homey.Device {
     // Fall back to the current stored mode — light_mode is only present in the
     // callback when it actually changed; it's undefined when only hue/sat/ct changed.
     const mode = light_mode ?? this.getCapabilityValue('light_mode');
-    const leds = Math.max(1, Math.min(1024, Math.round(this.getSetting('num_leds'))));
 
     let rgb;
     if (mode === 'temperature') {
@@ -190,12 +189,9 @@ class WledStripDevice extends Homey.Device {
       await this._wledPost({
         bri: Math.round(dim * 255),
         transition: 0,
-        // Reset segment 0 boundaries and clear the worm-tail segment (id:1)
-        // in case a cancelled animation left them in a non-default state.
-        seg: [
-          { id: 0, start: 0, stop: leds, col: [rgb, [0, 0, 0], [0, 0, 0]], fx: 0 },
-          { id: 1, start: 0, stop: 0 },
-        ],
+        // Only the primary colour of segment 0, shown as Solid. Its bounds,
+        // its other colours and any other segments set in WLED stay as they are.
+        seg: [{ id: 0, col: [rgb], fx: 0 }],
       });
     } finally {
       this._colorSetAt = Date.now();
@@ -210,6 +206,8 @@ class WledStripDevice extends Homey.Device {
   // (TAIL_BRIGHTNESS). WLED pauses its own rendering while frames arrive.
   // The final state is set over HTTP behind the frames, and the last packet
   // ends realtime mode at once, so WLED shows that state without a jump.
+  // Only on/off and brightness are set: segments, effects and colours made
+  // in WLED stay as they are. The frames use WLED's current colour.
   //
   // A slide always runs to the end. A request (button or flow) that comes in
   // while a slide is running is ignored. Without UDP realtime (off in WLED,
@@ -233,23 +231,27 @@ class WledStripDevice extends Homey.Device {
 
     try {
       const reverse = this.getSetting('reverse') || false;
-      const { leds, speed, color } = this._effectParams();
-      const bri  = Math.round((this.getCapabilityValue('dim') ?? 1) * 255);
-      const full = {
-        on: true, bri, transition: 0,
-        seg: [
-          { id: 0, start: 0, stop: leds, col: [color, BLACK, BLACK], fx: 0 },
-          { id: 1, start: 0, stop: 0 },
-        ],
-      };
+      const { leds, speed, color: homeyColor } = this._effectParams();
+      // WLED has the newest colour: a change in the WLED app reaches Homey
+      // only at the next poll
+      const state = await wled.getState(this.getStoreValue('address'));
+      const color = this._wledColor(state) ?? homeyColor;
+      const bri   = Math.round((this.getCapabilityValue('dim') ?? 1) * 255);
+      const full  = { on: true, bri, transition: 0 };
       const final = isOn ? full : { ...full, on: false };
 
-      if (!this._udpChecked) await this._detectUdp();
-      const animated = await this._slideUdp(leds, speed, color, reverse, isOn, full, final);
-      if (this._stopped) return;
-      if (!animated) {
-        this.log(`${name}: no UDP realtime, switching without animation`);
-        await this._wledPost(final);
+      if (state?.on === isOn) {
+        // Already on/off in WLED: the animation would only flash the strip
+        // (off lights it all and clears it, on blacks it out and fills it)
+        this.log(`${name}: already ${isOn ? 'on' : 'off'} in WLED, no animation`);
+      } else {
+        if (!this._udpChecked) await this._detectUdp();
+        const animated = await this._slideUdp(leds, speed, color, reverse, isOn, full, final);
+        if (this._stopped) return;
+        if (!animated) {
+          this.log(`${name}: no UDP realtime, switching without animation`);
+          await this._wledPost(final);
+        }
       }
 
       await this.setCapabilityValue('onoff', isOn).catch(this.error);
@@ -401,14 +403,8 @@ class WledStripDevice extends Homey.Device {
     // A colour change from Homey may still be on its way to WLED
     if (this._colorSetAt >= pollStarted - COLOR_SETTLE_MS) return;
 
-    // SECURITY: untrusted WLED response, accept only three integers 0-255
-    const col = state?.seg?.[0]?.col?.[0];
-    if (!Array.isArray(col) || col.length < 3) return;
-    const rgb = col.slice(0, 3).map(Number);
-    if (!rgb.every(c => Number.isInteger(c) && c >= 0 && c <= 255)) return;
-    if (rgb[0] + rgb[1] + rgb[2] === 0) return; // black says nothing about the colour
-
-    if (sameColor(rgb, this._effectParams().color)) return;
+    const rgb = this._wledColor(state);
+    if (!rgb || sameColor(rgb, this._effectParams().color)) return;
 
     const { h, s } = rgbToHsv(...rgb);
     this.log(`colour changed in WLED → RGB [${rgb}]`);
@@ -418,6 +414,17 @@ class WledStripDevice extends Homey.Device {
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
+
+  // Primary colour of segment 0 from a WLED state reply, or null.
+  // SECURITY: untrusted WLED response, accept only three integers 0-255
+  _wledColor(state) {
+    const col = state?.seg?.[0]?.col?.[0];
+    if (!Array.isArray(col) || col.length < 3) return null;
+    const rgb = col.slice(0, 3).map(Number);
+    if (!rgb.every(c => Number.isInteger(c) && c >= 0 && c <= 255)) return null;
+    if (rgb[0] + rgb[1] + rgb[2] === 0) return null; // black says nothing about the colour
+    return rgb;
+  }
 
   _effectParams() {
     const s          = this.getSettings();

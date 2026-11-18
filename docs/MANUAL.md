@@ -57,11 +57,11 @@ the colour you picked there.
 
 | Type | Card | What it does |
 |---|---|---|
-| Action | **Slide ON** | LEDs light up one by one from start to end, then stay on. The whole animation runs even if the strip is already on. |
-| Action | **Slide OFF** | LEDs go dark one by one from end to start, then the strip turns off. The whole animation runs even if the strip is already off. |
+| Action | **Slide ON** | LEDs light up one by one from start to end, then stay on. If the strip is already on, nothing happens. |
+| Action | **Slide OFF** | LEDs go dark one by one from end to start, then the strip turns off. If the strip is already off, nothing lights up. |
 | Action | **Set slide direction** | Left to right, or right to left. |
 | Action | **Set slide speed** | Milliseconds per LED (0–500). |
-| Trigger | **Sliding effect finished** | Runs when an animation is done, or when the strip switched without animation. Token: *Slide direction* (`on`/`off`). |
+| Trigger | **Sliding effect finished** | Runs when an animation is done, or when the strip switched without animation or was already on or off. Token: *Slide direction* (`on`/`off`). |
 
 ### Troubleshooting
 
@@ -130,11 +130,11 @@ valde där.
 
 | Typ | Kort | Vad det gör |
 |---|---|---|
-| Åtgärd | **Glid PÅ** | Lysdioderna tänds en i taget från början till slut och lyser sedan kvar. Hela animationen körs även om slingan redan är på. |
-| Åtgärd | **Glid AV** | Lysdioderna släcks en i taget från slut till början, sedan stängs slingan av. Hela animationen körs även om slingan redan är av. |
+| Åtgärd | **Glid PÅ** | Lysdioderna tänds en i taget från början till slut och lyser sedan kvar. Är slingan redan på händer ingenting. |
+| Åtgärd | **Glid AV** | Lysdioderna släcks en i taget från slut till början, sedan stängs slingan av. Är slingan redan av tänds ingenting. |
 | Åtgärd | **Ställ in glidriktning** | Vänster till höger, eller höger till vänster. |
 | Åtgärd | **Ställ in glidhastighet** | Millisekunder per lysdiod (0–500). |
-| Utlösare | **Glideffekten är klar** | Körs när en animation är klar, eller när slingan slogs på eller av utan animation. Token: *Glidriktning* (`on`/`off`). |
+| Utlösare | **Glideffekten är klar** | Körs när en animation är klar, eller när slingan slogs på eller av utan animation eller redan var på eller av. Token: *Glidriktning* (`on`/`off`). |
 
 ### Felsökning
 
