@@ -246,6 +246,7 @@ class WledStripDevice extends Homey.Device {
       const { leds, speed, color: homeyColor } = this._effectParams();
       // WLED has the newest colour: a change in the WLED app reaches Homey
       // only at the next poll
+      const started = Date.now();
       const state = await wled.getState(this.getStoreValue('address'));
       const color = this._wledColor(state) ?? homeyColor;
       const bri   = Math.round((this.getCapabilityValue('dim') ?? 1) * 255);
@@ -269,7 +270,7 @@ class WledStripDevice extends Homey.Device {
         }
       }
 
-      await this._setEffect(isOn && this._hasEffect(state));
+      await this._setEffect(isOn && this._hasEffect(state) && this._colorSetAt < started);
       await this.setCapabilityValue('onoff', isOn).catch(this.error);
       this.log(`${name}: complete (${reverse ? 'reverse' : 'forward'})`);
       await this._slideDoneTrigger.trigger(this, { direction: isOn ? 'on' : 'off' }, {});
@@ -479,7 +480,7 @@ class WledStripDevice extends Homey.Device {
       if (!this._udpChecked) await this._detectUdp();
 
       // Before onoff: a flow that sees the strip is on also sees the effect
-      await this._setEffect(Boolean(state.on) && this._hasEffect(state));
+      await this._setEffect(Boolean(state.on) && this._hasEffect(state) && this._colorSetAt < started);
       await this.setCapabilityValue('onoff', Boolean(state.on));
       // SECURITY: clamp bri from untrusted WLED response to valid 0-255 range
       const bri = Math.max(0, Math.min(255, Number(state.bri) || 128));
@@ -528,7 +529,9 @@ class WledStripDevice extends Homey.Device {
     return segs.some(s => Number.isInteger(s?.fx) && s.fx > 0);
   }
 
-  // Shown in Homey, so flows can leave a strip alone while an effect runs
+  // Shown in Homey, so flows can leave a strip alone while an effect runs.
+  // A colour set from Homey stops the effect: callers check _colorSetAt, so a
+  // state read before that colour does not bring the effect back.
   async _setEffect(running) {
     await this.setCapabilityValue('wled_effect', running).catch(this.error);
   }

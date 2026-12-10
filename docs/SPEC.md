@@ -23,8 +23,8 @@ Two ways to draw a slide:
 
 | File | Responsible for |
 |---|---|
-| `app.js` | start, flow action cards |
-| `drivers/wled_strip/driver.js` | pairing and discovery |
+| `app.js` | start |
+| `drivers/wled_strip/driver.js` | pairing, discovery, flow action cards |
 | `drivers/wled_strip/device.js` | capabilities, slides, poll, colour sync |
 | `lib/wled-api.js` | HTTP to WLED, IP validation, timeout |
 | `lib/wled-udp.js` | UDP packets to WLED: realtime frames and JSON commands |
@@ -38,7 +38,8 @@ Tests live outside the repo: `homey/wled/tests/` (`slide-test.js`, `overlay-test
 New in 2.4.0: capability `wled_effect` (boolean, read only, no insights). True = the strip is on and a WLED segment has
 `fx` > 0. Devices paired under older versions get it in `onInit`. `null` until the first poll (within 30 s).
 Written by `_setEffect` from: the poll (before `onoff`), the end of a slide (before `onoff`), and a colour set from Homey
-(false, because that sets Solid). No new setting, flow card or stored value.
+(false, because that sets Solid). A state read from WLED before the latest colour from Homey (`_colorSetAt`) never gives
+true. No new setting, flow card or stored value.
 Used by the owner's Circadian flow: a strip with an effect is skipped.
 
 Settings: `num_leds` (1-1024), `slide_speed_ms` (0-500, ms per LED), `reverse` (boolean), `firmware`, `ip_address`
