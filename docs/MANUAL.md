@@ -41,7 +41,8 @@ The number of LEDs is read from WLED when you add the device.
 |---|---|
 | **On/off** | Slides the strip on or off. |
 | **Brightness** | Sets the WLED brightness. |
-| **Colour / Warm–Cool** | Sets the strip colour or white temperature. |
+| **Colour / Warm–Cool** | Sets the strip colour or white temperature. A running WLED effect stops. |
+| **Effect running** | Shows if the strip is on and plays a WLED effect (read only). Updated within 30 seconds. |
 
 Homey checks the on/off state, brightness and colour on the WLED device every 30
 seconds, so changes made in the WLED app show up in Homey, and the next slide uses
@@ -119,7 +120,8 @@ Antalet lysdioder hämtas från WLED när du lägger till enheten.
 |---|---|
 | **På/av** | Glider på eller av slingan. |
 | **Ljusstyrka** | Ställer in ljusstyrkan i WLED. |
-| **Färg / Varm–Kall** | Ställer in färg eller vit färgtemperatur. |
+| **Färg / Varm–Kall** | Ställer in färg eller vit färgtemperatur. En WLED-effekt som är igång stannar. |
+| **Effekt igång** | Visar om slingan är tänd och kör en WLED-effekt (visas bara). Uppdateras inom 30 sekunder. |
 
 Homey läser av på/av-läge, ljusstyrka och färg från WLED-enheten var 30:e sekund, så
 ändringar som görs i WLED-appen syns i Homey, och nästa glidning använder färgen du

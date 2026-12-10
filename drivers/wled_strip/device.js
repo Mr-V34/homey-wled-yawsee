@@ -57,6 +57,9 @@ class WledStripDevice extends Homey.Device {
     // Flow trigger card handle
     this._slideDoneTrigger = this.homey.flow.getDeviceTriggerCard('slide_completed');
 
+    // Devices paired before 2.4.0 do not have this capability yet
+    if (!this.hasCapability('wled_effect')) await this.addCapability('wled_effect').catch(this.error);
+
     // ── Capability listeners ────────────────────────────────────────────
     this.registerCapabilityListener('onoff', this._onOnOff.bind(this));
     this.registerCapabilityListener('dim',   this._onDim.bind(this));
@@ -198,6 +201,7 @@ class WledStripDevice extends Homey.Device {
         // its other colours and any other segments set in WLED stay as they are.
         seg: [{ id: 0, col: [rgb], fx: 0 }],
       });
+      await this._setEffect(false); // now Solid
     } finally {
       this._colorSetAt = Date.now();
     }
@@ -265,6 +269,7 @@ class WledStripDevice extends Homey.Device {
         }
       }
 
+      await this._setEffect(isOn && this._hasEffect(state));
       await this.setCapabilityValue('onoff', isOn).catch(this.error);
       this.log(`${name}: complete (${reverse ? 'reverse' : 'forward'})`);
       await this._slideDoneTrigger.trigger(this, { direction: isOn ? 'on' : 'off' }, {});
@@ -338,7 +343,7 @@ class WledStripDevice extends Homey.Device {
     const segs = (Array.isArray(state?.seg) ? state.seg : []).filter(s => s?.n !== OVERLAY_NAME);
     const int  = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
     if (!segs.length || !segs.every(s => int(s?.id, 0, 30) && int(s.stop, 1, 1024))) return null;
-    if (!segs.some(s => s.fx > 0)) return null;             // only Solid
+    if (!this._hasEffect({ seg: segs })) return null;       // only Solid
     if (state.pl >= 0) return null;                         // the extra segment would stop a playlist
     if (segs.some(s => s.stopY !== undefined)) return null; // 2D matrix
     return {
@@ -473,6 +478,8 @@ class WledStripDevice extends Homey.Device {
       const state = await wled.getState(ip);
       if (!this._udpChecked) await this._detectUdp();
 
+      // Before onoff: a flow that sees the strip is on also sees the effect
+      await this._setEffect(Boolean(state.on) && this._hasEffect(state));
       await this.setCapabilityValue('onoff', Boolean(state.on));
       // SECURITY: clamp bri from untrusted WLED response to valid 0-255 range
       const bri = Math.max(0, Math.min(255, Number(state.bri) || 128));
@@ -514,6 +521,17 @@ class WledStripDevice extends Homey.Device {
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
+
+  // True when a segment in WLED has an effect that is not Solid (fx 0)
+  _hasEffect(state) {
+    const segs = Array.isArray(state?.seg) ? state.seg : [];
+    return segs.some(s => Number.isInteger(s?.fx) && s.fx > 0);
+  }
+
+  // Shown in Homey, so flows can leave a strip alone while an effect runs
+  async _setEffect(running) {
+    await this.setCapabilityValue('wled_effect', running).catch(this.error);
+  }
 
   // Primary colour of segment 0 from a WLED state reply, or null.
   // SECURITY: untrusted WLED response, accept only three integers 0-255

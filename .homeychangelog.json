@@ -20,7 +20,7 @@
     "sv": "En färg du väljer i WLED-appen syns nu också i Homey inom 30 sekunder, och nästa glidning använder den i stället för den gamla färgen. Varm eller kall vit som ställts in i Homey ligger kvar som den är. Effekter och segment du ställt in i WLED ligger kvar när slingan glider på eller av från Homey. En slinga som redan är på eller av blinkar inte längre till när den slås på eller av igen, till exempel när ett helt rum släcks."
   },
   "2.4.0": {
-    "en": "A WLED effect now keeps playing while the strip slides on or off. Before, the strip turned to one colour during the slide.",
-    "sv": "En WLED-effekt fortsätter nu att spela medan slingan glider på eller av. Förut blev slingan enfärgad under glidningen."
+    "en": "A WLED effect now keeps playing while the strip slides on or off. Before, the strip turned to one colour during the slide. Homey now also shows when an effect is running, so your flows can leave the strip alone.",
+    "sv": "En WLED-effekt fortsätter nu att spela medan slingan glider på eller av. Förut blev slingan enfärgad under glidningen. Homey visar nu också när en effekt är igång, så att dina flöden kan låta slingan vara."
   }
 }

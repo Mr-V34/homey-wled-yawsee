@@ -29,12 +29,17 @@ Two ways to draw a slide:
 | `lib/wled-api.js` | HTTP to WLED, IP validation, timeout |
 | `lib/wled-udp.js` | UDP packets to WLED: realtime frames and JSON commands |
 | `lib/color-utils.js` | colour conversion |
+| `.homeycompose/capabilities/wled_effect.json` | the capability "Effect running" (2.4.0) |
 
 Tests live outside the repo: `homey/wled/tests/` (`slide-test.js`, `overlay-test.js`, `sync-test.js`).
 
 ## 3. Data model and state
 
-No new setting, capability, flow card or stored value in 2.4.0: devices paired under older versions need no migration.
+New in 2.4.0: capability `wled_effect` (boolean, read only, no insights). True = the strip is on and a WLED segment has
+`fx` > 0. Devices paired under older versions get it in `onInit`. `null` until the first poll (within 30 s).
+Written by `_setEffect` from: the poll (before `onoff`), the end of a slide (before `onoff`), and a colour set from Homey
+(false, because that sets Solid). No new setting, flow card or stored value.
+Used by the owner's Circadian flow: a strip with an effect is skipped.
 
 Settings: `num_leds` (1-1024), `slide_speed_ms` (0-500, ms per LED), `reverse` (boolean), `firmware`, `ip_address`
 (labels). Store: `address` (IPv4).
@@ -56,7 +61,7 @@ state: no animation. 4. Check UDP if not known. 5. `_overlayPlan(state)` gives a
 
 ### 4.2 `_overlayPlan(state)` -> `{ id, leds }` or `null`
 `null` (use frames) when any of these is true:
-- `state.seg` is not a list, or no active segment has `fx` > 0 (only Solid)
+- `state.seg` is not a list, or `_hasEffect` is false: no active segment has `fx` > 0 (only Solid)
 - a playlist runs (`state.pl` >= 0): choosing an effect for a segment stops it (WLED `json.cpp`)
 - a segment has `stopY` (2D matrix)
 - segment numbers or ends are not whole numbers, `id` outside 0-30, or `stop` outside 1-1024
@@ -103,3 +108,5 @@ One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs 
 - In WLED 0.15 and older, effects that read back their own LEDs may look different near the edge. Not tested.
 - The dim LED at the moving edge exists only in frames, not in the overlay.
 - Playlists and 2D matrices use frames.
+- `wled_effect` is up to 30 s late for an effect started or stopped in the WLED app.
+- A colour from Homey changes segment 0 only. If another segment has an effect, `wled_effect` is false until the next poll.

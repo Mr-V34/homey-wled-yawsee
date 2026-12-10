@@ -211,7 +211,8 @@
         "light_hue",
         "light_saturation",
         "light_temperature",
-        "light_mode"
+        "light_mode",
+        "wled_effect"
       ],
       "capabilitiesOptions": {
         "dim": {
@@ -321,6 +322,20 @@
       ]
     }
   ],
+  "capabilities": {
+    "wled_effect": {
+      "type": "boolean",
+      "title": {
+        "en": "Effect running",
+        "sv": "Effekt igång"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "uiQuickAction": false,
+      "insights": false
+    }
+  },
   "discovery": {
     "wled": {
       "type": "mdns-sd",
