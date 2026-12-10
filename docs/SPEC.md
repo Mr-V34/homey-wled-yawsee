@@ -1,0 +1,105 @@
+# YAWSEE: system spec
+
+Written 2026-12-10 by B.Frank for v2.4.0. Kept out of the build by `.homeyignore`.
+Section 4.3 is new in 2.4.0; the rest describes 2.3.1 as it is.
+
+## 1. Overview
+
+**Goal.** A WLED strip lights up and goes dark LED by LED when it is switched from Homey. New in 2.4.0: a running
+WLED effect keeps playing during the slide.
+
+**Who decides what.** Homey decides when, and the speed and direction. The app decides how the slide is drawn.
+WLED owns effects, colours and segments: the app never changes those that are already there, except the colour
+(and Solid) of segment 0 when a colour is picked in Homey.
+
+Two ways to draw a slide:
+
+| Way | Used when | How |
+|---|---|---|
+| **Frames** (since 2.3.0) | Solid light, and every case where the overlay does not fit | UDP realtime frames, one per LED. WLED pauses its own drawing. |
+| **Overlay** (2.4.0) | an effect runs (4.2) | A black segment on top of the effect grows or shrinks. Sent as JSON over UDP, without realtime mode, so the effect keeps running. |
+
+## 2. File tree
+
+| File | Responsible for |
+|---|---|
+| `app.js` | start, flow action cards |
+| `drivers/wled_strip/driver.js` | pairing and discovery |
+| `drivers/wled_strip/device.js` | capabilities, slides, poll, colour sync |
+| `lib/wled-api.js` | HTTP to WLED, IP validation, timeout |
+| `lib/wled-udp.js` | UDP packets to WLED: realtime frames and JSON commands |
+| `lib/color-utils.js` | colour conversion |
+
+Tests live outside the repo: `homey/wled/tests/` (`slide-test.js`, `overlay-test.js`, `sync-test.js`).
+
+## 3. Data model and state
+
+No new setting, capability, flow card or stored value in 2.4.0: devices paired under older versions need no migration.
+
+Settings: `num_leds` (1-1024), `slide_speed_ms` (0-500, ms per LED), `reverse` (boolean), `firmware`, `ip_address`
+(labels). Store: `address` (IPv4).
+
+Memory only, in `device.js`: `_animating` (a slide runs; new slides are ignored and the poll waits), `_stopped`
+(device deleted or app stopping), `_udpEnabled`, `_udpChecked`, `_udpPort`, `_udpGamma`, `_colorSetAt`.
+
+Constants new in 2.4.0: `OVERLAY_NAME = 'YAWSEE slide'` (segment name in WLED; how a forgotten overlay is recognised),
+`OVERLAY_MIN_STEP_MS = 25` (about one WLED picture; shorter steps move several LEDs at a time).
+
+In WLED, only during an overlay slide: one extra segment with that name, black, not selected, last in the list.
+
+## 4. Function contracts
+
+### 4.1 `_slide(isOn)`
+1. A slide already runs: ignore. 2. Read WLED's state (error: device unavailable). 3. Already in the wanted on/off
+state: no animation. 4. Check UDP if not known. 5. `_overlayPlan(state)` gives a plan: `_slideOverlay`. Otherwise
+`_slideUdp`. Either returns false: post the final state without animation. 6. Set `onoff`, fire `slide_completed`.
+
+### 4.2 `_overlayPlan(state)` -> `{ id, leds }` or `null`
+`null` (use frames) when any of these is true:
+- `state.seg` is not a list, or no active segment has `fx` > 0 (only Solid)
+- a playlist runs (`state.pl` >= 0): choosing an effect for a segment stops it (WLED `json.cpp`)
+- a segment has `stopY` (2D matrix)
+- segment numbers or ends are not whole numbers, `id` outside 0-30, or `stop` outside 1-1024
+
+Segments named `OVERLAY_NAME` are not counted. `id` = highest segment id + 1 (WLED appends it last, so it is drawn on
+top). `leds` = highest `stop`: the overlay must cover all that is lit, whatever `num_leds` says.
+
+### 4.3 `_slideOverlay(plan, speed, reverse, isOn, final)` -> boolean
+`lit` = number of lit LEDs, counted from the start end. The overlay covers the others:
+normal `start = lit, stop = leds`; reverse `start = 0, stop = leds - lit`.
+
+- UDP not available: return false, nothing sent.
+- Per LED `max(2, speed)` ms. `n = ceil(25 / that)` LEDs per step, step time = n x that. Same total time as frames.
+- **On:** HTTP overlay over everything while still off -> HTTP `{on:true, bri, transition:0}` -> UDP steps `lit = n, 2n, ...`
+  -> HTTP remove overlay.
+- **Off:** HTTP first overlay -> UDP steps down to `lit = 0` -> HTTP `{on:false, bri, transition:0}` -> HTTP remove overlay.
+- Overlay commands carry `udpn.nn = true`, so WLED does not send every step to lamps it is synced with.
+- Every step holds the whole position, so a lost packet only makes one step bigger.
+- UDP send error: stop stepping, mark UDP for a new check, go straight to the final HTTP commands.
+- HTTP error: thrown, device unavailable (as before). The poll removes what is left.
+
+### 4.4 `_removeOverlay(id)`
+HTTP `{seg:[{id, stop:0}]}`. Harmless when the segment does not exist.
+
+### 4.5 `_poll()`
+As before. Also calls `_cleanOverlay(state)`: no slide runs and the state has a segment named `OVERLAY_NAME` ->
+`_removeOverlay` (app restart or lost connection in the middle of a slide).
+
+### 4.6 `WledUdpSender.sendJson(ip, port, obj)`
+One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs it as a normal state command
+(`udp.cpp`, "API over UDP", in 0.14.4, 0.15, 16 and 17-dev).
+
+## 5. What must stay true after every change
+
+1. Effects, colours, segments and presets made in WLED are the same after a slide as before.
+2. No flash: nothing lights up between the last step and off, or before the first step of on.
+3. A slide always ends in the wanted on/off state, also when UDP fails.
+4. No overlay is left in WLED after a slide; after an interrupted one it is gone at the next poll.
+5. Solid light slides exactly as in 2.3.1.
+6. Replies from WLED are untrusted: checked before use.
+
+## 6. Known limits
+
+- In WLED 0.15 and older, effects that read back their own LEDs may look different near the edge. Not tested.
+- The dim LED at the moving edge exists only in frames, not in the overlay.
+- Playlists and 2D matrices use frames.

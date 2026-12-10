@@ -16,6 +16,11 @@ const TAIL_BRIGHTNESS = 0.35;
 const UDP_MIN_FRAME_MS = 2;
 const BLACK = [0, 0, 0];
 
+// Slide with a running effect: name of the black segment laid over it, and the
+// shortest time between two steps (about one WLED picture)
+const OVERLAY_NAME = 'YAWSEE slide';
+const OVERLAY_MIN_STEP_MS = 25;
+
 // After a colour change from Homey, the poll waits this long before it reads
 // the colour from WLED, so a change still on its way is not read back
 const COLOR_SETTLE_MS = 5_000;
@@ -209,6 +214,9 @@ class WledStripDevice extends Homey.Device {
   // Only on/off and brightness are set: segments, effects and colours made
   // in WLED stay as they are. The frames use WLED's current colour.
   //
+  // When an effect runs in WLED the slide is drawn another way, so the effect
+  // keeps playing: see _slideOverlay.
+  //
   // A slide always runs to the end. A request (button or flow) that comes in
   // while a slide is running is ignored. Without UDP realtime (off in WLED,
   // port 0, or a socket error) the strip switches on or off at once.
@@ -246,7 +254,10 @@ class WledStripDevice extends Homey.Device {
         this.log(`${name}: already ${isOn ? 'on' : 'off'} in WLED, no animation`);
       } else {
         if (!this._udpChecked) await this._detectUdp();
-        const animated = await this._slideUdp(leds, speed, color, reverse, isOn, full, final);
+        const plan = this._overlayPlan(state);
+        const animated = plan
+          ? await this._slideOverlay(plan, speed, reverse, isOn, final)
+          : await this._slideUdp(leds, speed, color, reverse, isOn, full, final);
         if (this._stopped) return;
         if (!animated) {
           this.log(`${name}: no UDP realtime, switching without animation`);
@@ -320,6 +331,86 @@ class WledStripDevice extends Homey.Device {
     }
   }
 
+  // Decides whether the slide can be drawn over a running effect. Returns the
+  // number for the extra segment and the strip length, or null: use frames.
+  // SECURITY: untrusted WLED response, only whole numbers in range are used
+  _overlayPlan(state) {
+    const segs = (Array.isArray(state?.seg) ? state.seg : []).filter(s => s?.n !== OVERLAY_NAME);
+    const int  = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+    if (!segs.length || !segs.every(s => int(s?.id, 0, 30) && int(s.stop, 1, 1024))) return null;
+    if (!segs.some(s => s.fx > 0)) return null;             // only Solid
+    if (state.pl >= 0) return null;                         // the extra segment would stop a playlist
+    if (segs.some(s => s.stopY !== undefined)) return null; // 2D matrix
+    return {
+      id:   Math.max(...segs.map(s => s.id)) + 1,           // last in the list is drawn on top
+      leds: Math.max(...segs.map(s => s.stop)),
+    };
+  }
+
+  // Slide while an effect runs: a black segment on top of the effect shrinks
+  // (on) or grows (off). Steps go as JSON over UDP, which does not pause the
+  // effect. The first and last commands go over HTTP, so a lost step can
+  // never leave the strip in the wrong state. Returns false when UDP is not
+  // available (nothing is sent). HTTP errors are thrown.
+  async _slideOverlay({ id, leds }, speed, reverse, isOn, final) {
+    const udp = this._udp;
+    if (!udp || !this._udpEnabled) return false;
+
+    const ip      = this.getStoreValue('address');
+    const port    = this._udpPort;
+    const perLed  = Math.max(UDP_MIN_FRAME_MS, speed);
+    const perStep = Math.ceil(OVERLAY_MIN_STEP_MS / perLed); // LEDs per step
+    // The overlay covers every LED except the first `lit` from the start end.
+    // nn: WLED does not pass the step on to lamps it is synced with.
+    const overlay = lit => ({
+      tt:   0,
+      udpn: { nn: true },
+      seg:  [{
+        id, n: OVERLAY_NAME,
+        start: reverse ? 0 : lit, stop: reverse ? leds - lit : leds,
+        grp: 1, spc: 0, of: 0, on: true, frz: false, bri: 255, bm: 0,
+        fx: 0, col: [BLACK, BLACK, BLACK], sel: false, rev: false, mi: false,
+      }],
+    });
+
+    const steps = []; // number of lit LEDs after each step
+    for (let k = perStep; k < leds; k += perStep) steps.push(isOn ? k : leds - k);
+    if (!isOn) steps.push(0);
+
+    if (isOn) {
+      // Cover the strip while it is still off, so nothing flashes
+      await this._wledPost(overlay(0));
+      await this._wledPost(final);
+    } else {
+      await this._wledPost(overlay(steps.shift()));
+    }
+
+    try {
+      for (const lit of steps) {
+        await this._sleep(perLed * perStep);
+        if (this._stopped) return true;
+        await udp.sendJson(ip, port, overlay(lit));
+      }
+    } catch (err) {
+      if (this._stopped) return true;
+      // Local send error: skip the rest, the commands below set the final state
+      this.error('slide (overlay) failed:', err.message);
+      this._udpEnabled = false;
+      this._udpChecked = false; // check again on the next slide or poll
+    }
+    await this._sleep(perLed * perStep);
+    if (this._stopped) return true;
+
+    if (!isOn) await this._wledPost(final); // off first, so the effect does not show
+    await this._removeOverlay(id);
+    this.log(`slide (overlay): ${isOn ? 'on' : 'off'}, ${leds} LEDs, ${perStep} per ${perLed * perStep} ms`);
+    return true;
+  }
+
+  async _removeOverlay(id) {
+    await this._wledPost({ seg: [{ id, stop: 0 }] });
+  }
+
   // Read from WLED whether UDP realtime is on, its port, and the colour gamma
   // it uses for normal output (cfg.cpp: gc.col > 1 enables it, gc.val is the
   // exponent, valid range 1–3). If WLED gamma-corrects UDP itself (no-gc
@@ -388,12 +479,21 @@ class WledStripDevice extends Homey.Device {
       await this.setCapabilityValue('dim', bri / 255);
       await this._syncColor(state, started)
         .catch(err => this.error('Colour sync failed:', err.message));
+      await this._cleanOverlay(state);
       await this.setAvailable();
 
     } catch (err) {
       this.error('Poll failed:', err.message);
       await this.setUnavailable(this.homey.__('errors.offline_reason', { reason: err.message }));
     }
+  }
+
+  // Removes an overlay left in WLED by an interrupted slide (app restart)
+  async _cleanOverlay(state) {
+    const left = (Array.isArray(state?.seg) ? state.seg : []).find(s => s?.n === OVERLAY_NAME);
+    if (this._animating || !left || !Number.isInteger(left.id)) return;
+    this.log('removing an overlay left by an interrupted slide');
+    await this._removeOverlay(left.id);
   }
 
   // Follow a colour set in the WLED app. While WLED shows the colour Homey

@@ -18,6 +18,10 @@ The animation frames are sent to WLED as UDP realtime packets, which is much fas
 than one web request per LED. *Receive UDP realtime* is on by default in WLED. If it
 is turned off, the strip switches on and off at once, without animation.
 
+If a WLED effect is running, it keeps playing on the lit part while the strip slides on
+or off. If a WLED playlist is running, or the LEDs are set up as a 2D matrix, the strip
+shows one colour during the slide instead, and the effect comes back when it is done.
+
 A slide always runs to the end. If you press the button, or a flow asks for a slide,
 while a slide is running, that is ignored. Press again when the slide is done.
 
@@ -90,6 +94,11 @@ på eller av enheten i Homey, eller när du använder Flow-korten för glidning.
 Animationen skickas till WLED som UDP-realtidspaket, vilket går mycket snabbare än en
 webbförfrågan per lysdiod. *Receive UDP realtime* är på som standard i WLED. Om det
 är avstängt tänds och släcks slingan direkt, utan animation.
+
+Om en WLED-effekt är igång fortsätter den att spela på den tända delen medan slingan
+glider på eller av. Om en spellista körs i WLED, eller om lysdioderna är inställda som en
+2D-matris, visar slingan en enda färg under glidningen, och effekten kommer tillbaka
+när den är klar.
 
 En glidning körs alltid klart. Om du trycker på knappen, eller ett flow begär en
 glidning, medan en glidning pågår, ignoreras det. Tryck igen när glidningen är klar.
