@@ -7,7 +7,7 @@ const { hsvToRgb, ctToRgb, rgbToHsv } = require('../../lib/color-utils');
 const { WledUdpSender, DEFAULT_PORT, gammaCorrect } = require('../../lib/wled-udp');
 
 // How often to poll WLED for current state (ms)
-const POLL_INTERVAL_MS = 30_000;
+const POLL_INTERVAL_MS = 15_000;
 
 // Worm-tail brightness as a fraction of the main color (0 = off, 1 = full)
 const TAIL_BRIGHTNESS = 0.35;
@@ -56,6 +56,8 @@ class WledStripDevice extends Homey.Device {
 
     // Flow trigger card handle
     this._slideDoneTrigger = this.homey.flow.getDeviceTriggerCard('slide_completed');
+    this._effectStartedTrigger = this.homey.flow.getDeviceTriggerCard('effect_started');
+    this._effectStoppedTrigger = this.homey.flow.getDeviceTriggerCard('effect_stopped');
 
     // Devices paired before 2.4.0 do not have this capability yet
     if (!this.hasCapability('wled_effect')) await this.addCapability('wled_effect').catch(this.error);
@@ -304,7 +306,8 @@ class WledStripDevice extends Homey.Device {
     const frame = Array.from({ length: leds }, () => (isOn ? BLACK : lit));
     const send  = () => udp.sendFrame(ip, port, frame).catch(err => { err.udp = true; throw err; });
 
-    let posted = false;
+    let posted = null;   // the HTTP post of `full`, sent after the first frame
+    let postErr = null;
     try {
       for (let step = 0; step < leds; step++) {
         if (this._stopped) return true;
@@ -315,8 +318,12 @@ class WledStripDevice extends Homey.Device {
         // After the first frame WLED is in realtime mode, so setting the
         // state now does not show on the strip yet. It is set to on even for
         // a slide off, so the frames are visible when the strip was off.
-        if (!posted) { await this._wledPost(full); posted = true; }
+        // Not awaited here: one HTTP reply takes 100-300 ms, and waiting for
+        // it held the first LED that long (seen on Kaffebanken, 20 ms steps).
+        if (!posted) posted = this._wledPost(full).catch(err => { postErr = err; });
       }
+      await posted;
+      if (postErr) throw postErr;
       if (this._stopped) return true;
       frame[at(isOn ? leds - 1 : 0)] = isOn ? lit : BLACK;
       await send();
@@ -532,8 +539,19 @@ class WledStripDevice extends Homey.Device {
   // Shown in Homey, so flows can leave a strip alone while an effect runs.
   // A colour set from Homey stops the effect: callers check _colorSetAt, so a
   // state read before that colour does not bring the effect back.
+  // Fires effect_started / effect_stopped on a real change only: not for the
+  // first value (null after pairing or the update) and not for the same value.
   async _setEffect(running) {
-    await this.setCapabilityValue('wled_effect', running).catch(this.error);
+    const before = this.getCapabilityValue('wled_effect');
+    try {
+      await this.setCapabilityValue('wled_effect', running);
+    } catch (err) {
+      this.error('wled_effect:', err.message);
+      return;
+    }
+    if (before === null || before === undefined || before === running) return;
+    const card = running ? this._effectStartedTrigger : this._effectStoppedTrigger;
+    await card?.trigger(this).catch(err => this.error('Effect trigger failed:', err.message));
   }
 
   // Primary colour of segment 0 from a WLED state reply, or null.

@@ -21,6 +21,28 @@
           "example": "on"
         }
       ]
+    },
+    {
+      "id": "effect_started",
+      "title": {
+        "en": "An effect started",
+        "sv": "En effekt startade"
+      },
+      "hint": {
+        "en": "Runs when the strip starts playing a WLED effect (not Solid). An effect started in the WLED app is seen within 15 seconds.",
+        "sv": "Körs när slingan börjar spela en WLED-effekt (inte Solid). En effekt som startas i WLED-appen syns inom 15 sekunder."
+      }
+    },
+    {
+      "id": "effect_stopped",
+      "title": {
+        "en": "The effect stopped",
+        "sv": "Effekten stoppades"
+      },
+      "hint": {
+        "en": "Runs when a WLED effect stops: the strip goes back to Solid, gets a colour from Homey or turns off. Seen within 15 seconds.",
+        "sv": "Körs när en WLED-effekt slutar: slingan går tillbaka till Solid, får en färg från Homey eller släcks. Syns inom 15 sekunder."
+      }
     }
   ],
   "actions": [
@@ -106,6 +128,19 @@
           "step": 5
         }
       ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "effect_running",
+      "title": {
+        "en": "Effect !{{is|is not}} running",
+        "sv": "Effekt !{{är|är inte}} igång"
+      },
+      "hint": {
+        "en": "Checks if the strip is on and plays a WLED effect (not Solid). Use it to leave the strip alone while an effect runs.",
+        "sv": "Kollar om slingan är tänd och spelar en WLED-effekt (inte Solid). Använd det för att låta slingan vara medan en effekt är igång."
+      }
     }
   ]
 }

@@ -1,7 +1,7 @@
 # YAWSEE: system spec
 
 Written 2026-12-10 by B.Frank for v2.4.0. Kept out of the build by `.homeyignore`.
-Section 4.3 is new in 2.4.0; the rest describes 2.3.1 as it is.
+Sections 4.3 and 4.7 are new in 2.4.0; the rest describes 2.3.1 as it is.
 
 ## 1. Overview
 
@@ -24,7 +24,8 @@ Two ways to draw a slide:
 | File | Responsible for |
 |---|---|
 | `app.js` | start |
-| `drivers/wled_strip/driver.js` | pairing, discovery, flow action cards |
+| `drivers/wled_strip/driver.js` | pairing, discovery, flow action and condition cards |
+| `drivers/wled_strip/driver.flow.compose.json` | flow cards: actions, triggers, condition |
 | `drivers/wled_strip/device.js` | capabilities, slides, poll, colour sync |
 | `lib/wled-api.js` | HTTP to WLED, IP validation, timeout |
 | `lib/wled-udp.js` | UDP packets to WLED: realtime frames and JSON commands |
@@ -36,11 +37,14 @@ Tests live outside the repo: `homey/wled/tests/` (`slide-test.js`, `overlay-test
 ## 3. Data model and state
 
 New in 2.4.0: capability `wled_effect` (boolean, read only, no insights). True = the strip is on and a WLED segment has
-`fx` > 0. Devices paired under older versions get it in `onInit`. `null` until the first poll (within 30 s).
+`fx` > 0. Devices paired under older versions get it in `onInit`. `null` until the first poll (within 15 s).
 Written by `_setEffect` from: the poll (before `onoff`), the end of a slide (before `onoff`), and a colour set from Homey
 (false, because that sets Solid). A state read from WLED before the latest colour from Homey (`_colorSetAt`) never gives
-true. No new setting, flow card or stored value.
-Used by the owner's Circadian flow: a strip with an effect is skipped.
+true. No new setting or stored value.
+Flow cards for it (2.4.0, see 4.7): condition `effect_running`, triggers `effect_started` and `effect_stopped`.
+Also read directly by the owner's Circadian flow script: a strip with an effect is skipped.
+
+Poll interval `POLL_INTERVAL_MS` = 15 000 ms (2.4.0; was 30 000).
 
 Settings: `num_leds` (1-1024), `slide_speed_ms` (0-500, ms per LED), `reverse` (boolean), `firmware`, `ip_address`
 (labels). Store: `address` (IPv4).
@@ -59,6 +63,10 @@ In WLED, only during an overlay slide: one extra segment with that name, black, 
 1. A slide already runs: ignore. 2. Read WLED's state (error: device unavailable). 3. Already in the wanted on/off
 state: no animation. 4. Check UDP if not known. 5. `_overlayPlan(state)` gives a plan: `_slideOverlay`. Otherwise
 `_slideUdp`. Either returns false: post the final state without animation. 6. Set `onoff`, fire `slide_completed`.
+
+`_slideUdp` (frames): the HTTP post `{on:true, bri, transition:0}` goes out after the first frame and is **not awaited**
+inside the frame loop (2.4.0); it is awaited after the last step, before the final frame. Its error is thrown then.
+Before 2.4.0 the loop waited for it, which held the first LED 100-300 ms (one HTTP reply) on a 20 ms step.
 
 ### 4.2 `_overlayPlan(state)` -> `{ id, leds }` or `null`
 `null` (use frames) when any of these is true:
@@ -91,6 +99,16 @@ HTTP `{seg:[{id, stop:0}]}`. Harmless when the segment does not exist.
 As before. Also calls `_cleanOverlay(state)`: no slide runs and the state has a segment named `OVERLAY_NAME` ->
 `_removeOverlay` (app restart or lost connection in the middle of a slide).
 
+### 4.7 Effect flow cards (2.4.0)
+- Condition `effect_running` (driver card, device argument added by Homey): true when `wled_effect` is `true`; `null` counts as
+  false. Title en `Effect !{{is|is not}} running`, sv `Effekt !{{är|är inte}} igång`.
+- Triggers `effect_started` / `effect_stopped` (device trigger cards, no tokens), fired by `_setEffect(running)`:
+  1. `before` = current `wled_effect`. 2. Set the capability; on error log it and stop (no trigger).
+  3. `before` is `null`/`undefined` (first value after pairing or the 2.4.0 update) or equal to `running`: no trigger.
+  4. Otherwise `running` true fires `effect_started`, false fires `effect_stopped`. A trigger error is logged, never thrown.
+- `effect_stopped` also fires when the strip turns off while an effect runs, and when a colour from Homey sets Solid
+  (both make `wled_effect` false). An effect started or stopped in the WLED app is seen at the next poll (up to 15 s).
+
 ### 4.6 `WledUdpSender.sendJson(ip, port, obj)`
 One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs it as a normal state command
 (`udp.cpp`, "API over UDP", in 0.14.4, 0.15, 16 and 17-dev).
@@ -109,5 +127,5 @@ One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs 
 - In WLED 0.15 and older, effects that read back their own LEDs may look different near the edge. Not tested.
 - The dim LED at the moving edge exists only in frames, not in the overlay.
 - Playlists and 2D matrices use frames.
-- `wled_effect` is up to 30 s late for an effect started or stopped in the WLED app.
+- `wled_effect` and the effect triggers are up to 15 s late for an effect started or stopped in the WLED app.
 - A colour from Homey changes segment 0 only. If another segment has an effect, `wled_effect` is false until the next poll.
