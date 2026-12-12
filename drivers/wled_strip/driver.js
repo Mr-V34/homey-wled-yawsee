@@ -38,6 +38,11 @@ class WledStripDriver extends Homey.Driver {
         this.log(`[flow] set_slide_speed → ${device.getName()} = ${clamped} ms`);
         await device.setSettings({ slide_speed_ms: clamped });
       });
+
+    // ── Flow: Effect is / is not running ──────────────────────────────────
+    // Homey inverts the answer for "is not"; null (not read yet) counts as false
+    this.homey.flow.getConditionCard('effect_running')
+      .registerRunListener(async ({ device }) => device.getCapabilityValue('wled_effect') === true);
   }
 
   // ── Pairing ─────────────────────────────────────────────────────────────

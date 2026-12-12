@@ -43,6 +43,22 @@
     }
   },
   {
+    "id": "poll_interval_s",
+    "type": "number",
+    "label": {
+      "en": "Sync interval (seconds)",
+      "sv": "Synkintervall (sekunder)"
+    },
+    "value": 15,
+    "min": 5,
+    "max": 300,
+    "step": 1,
+    "hint": {
+      "en": "How often Homey reads the strip's state from WLED when WLED cannot send its changes itself (then every 5 minutes as a check). 5–300 seconds. Shorter means faster updates but more requests to WLED.",
+      "sv": "Hur ofta Homey läser av slingans läge från WLED när WLED inte kan skicka sina ändringar själv (annars var 5:e minut som kontroll). 5–300 sekunder. Kortare ger snabbare uppdatering men fler anrop till WLED."
+    }
+  },
+  {
     "id": "firmware",
     "type": "label",
     "label": {

@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "com.wled.slideeffect",
-  "version": "2.3.1",
+  "version": "2.5.0",
   "compatibility": ">=5.0.0",
   "sdk": 3,
   "platforms": [
@@ -79,6 +79,62 @@
             "example": "on"
           }
         ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=wled_strip"
+          }
+        ]
+      },
+      {
+        "id": "effect_started",
+        "title": {
+          "en": "An effect started",
+          "sv": "En effekt startade"
+        },
+        "hint": {
+          "en": "Runs when the strip starts playing a WLED effect (not Solid). An effect started in the WLED app is seen within a second or two, or within the sync interval when WLED cannot tell Homey itself.",
+          "sv": "Körs när slingan börjar spela en WLED-effekt (inte Solid). En effekt som startas i WLED-appen syns inom en sekund eller två, eller inom synkintervallet när WLED inte kan säga till själv."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=wled_strip"
+          }
+        ]
+      },
+      {
+        "id": "effect_stopped",
+        "title": {
+          "en": "The effect stopped",
+          "sv": "Effekten stoppades"
+        },
+        "hint": {
+          "en": "Runs when a WLED effect stops: the strip goes back to Solid, gets a colour from Homey or turns off. Seen within a second or two, or within the sync interval.",
+          "sv": "Körs när en WLED-effekt slutar: slingan går tillbaka till Solid, får en färg från Homey eller släcks. Syns inom en sekund eller två, eller inom synkintervallet."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=wled_strip"
+          }
+        ]
+      }
+    ],
+    "conditions": [
+      {
+        "id": "effect_running",
+        "title": {
+          "en": "Effect !{{is|is not}} running",
+          "sv": "Effekt !{{är|är inte}} igång"
+        },
+        "hint": {
+          "en": "Checks if the strip is on and plays a WLED effect (not Solid). Use it to leave the strip alone while an effect runs.",
+          "sv": "Kollar om slingan är tänd och spelar en WLED-effekt (inte Solid). Använd det för att låta slingan vara medan en effekt är igång."
+        },
         "args": [
           {
             "type": "device",
@@ -211,7 +267,8 @@
         "light_hue",
         "light_saturation",
         "light_temperature",
-        "light_mode"
+        "light_mode",
+        "wled_effect"
       ],
       "capabilitiesOptions": {
         "dim": {
@@ -301,6 +358,22 @@
           }
         },
         {
+          "id": "poll_interval_s",
+          "type": "number",
+          "label": {
+            "en": "Sync interval (seconds)",
+            "sv": "Synkintervall (sekunder)"
+          },
+          "value": 15,
+          "min": 5,
+          "max": 300,
+          "step": 1,
+          "hint": {
+            "en": "How often Homey reads the strip's state from WLED when WLED cannot send its changes itself (then every 5 minutes as a check). 5–300 seconds. Shorter means faster updates but more requests to WLED.",
+            "sv": "Hur ofta Homey läser av slingans läge från WLED när WLED inte kan skicka sina ändringar själv (annars var 5:e minut som kontroll). 5–300 sekunder. Kortare ger snabbare uppdatering men fler anrop till WLED."
+          }
+        },
+        {
           "id": "firmware",
           "type": "label",
           "label": {
@@ -321,6 +394,20 @@
       ]
     }
   ],
+  "capabilities": {
+    "wled_effect": {
+      "type": "boolean",
+      "title": {
+        "en": "Effect running",
+        "sv": "Effekt igång"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "uiQuickAction": false,
+      "insights": false
+    }
+  },
   "discovery": {
     "wled": {
       "type": "mdns-sd",
