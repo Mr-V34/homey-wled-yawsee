@@ -10,7 +10,7 @@ A short guide to the Homey app for **WLED** LED strips.
 
 ### New in 2.5.0
 
-- **WLED tells Homey itself.** A change made in the WLED app shows in Homey within a second or two. Nothing to set up.
+- **WLED tells Homey itself.** A change made directly in WLED, in the WLED app, on its web page or with a button, shows in Homey within a second or two. Nothing to set up.
 - **The firmware version** in the settings stays up to date after a WLED update.
 
 ### New in 2.4.0
@@ -18,7 +18,7 @@ A short guide to the Homey app for **WLED** LED strips.
 - **Effects keep playing during a slide.** A running WLED effect stays on while the strip slides on or off.
 - **Flows know about effects.** New cards: *An effect started*, *The effect stopped* and *Effect is / is not running*.
   Homey also shows *Effect running* on the device.
-- **Faster sync, your choice.** Changes made in the WLED app show in Homey within 15 seconds (was 30). The new setting
+- **Faster sync, your choice.** Changes made directly in WLED show in Homey within 15 seconds (was 30). The new setting
   *Sync interval* sets it per strip, 5–300 seconds.
 - **Smoother slides in one colour.** The first LED no longer pauses before the rest follow.
 
@@ -59,7 +59,7 @@ The number of LEDs is read from WLED when you add the device.
 | **Effect running** | Shows if the strip is on and plays a WLED effect (read only). Updated within a second or two, or within the sync interval when WLED cannot tell Homey itself. |
 
 WLED tells Homey itself when its on/off state, brightness, colour or effect changes. If that
-connection is not available, Homey checks WLED every 15 seconds instead (the *Sync interval* setting), so changes made in the WLED app show up in Homey, and the next slide uses
+connection is not available, Homey checks WLED every 15 seconds instead (the *Sync interval* setting), so changes made in the WLED app or on its web page show up in Homey, and the next slide uses
 the colour you picked there.
 
 ### Settings
@@ -92,7 +92,7 @@ the colour you picked there.
   *Effect is not running* before the action. A strip that plays an effect keeps it; the others change.
 - *Do one thing on, another off:* use *Sliding effect finished* and a logic card that checks the token
   *Slide direction*: `on` after the strip slid on, `off` after it slid off.
-- *React to the WLED app:* *An effect started* runs when someone picks an effect in the WLED app, for example to
+- *React to WLED:* *An effect started* runs when someone picks an effect in the WLED app or on its web page, for example to
   dim other lamps in the room. *The effect stopped* can turn them back.
 
 ### Troubleshooting
@@ -114,7 +114,7 @@ the colour you picked there.
 
 ### Nytt i 2.5.0
 
-- **WLED säger själv till Homey.** En ändring i WLED-appen syns i Homey inom en sekund eller två. Inget att ställa in.
+- **WLED säger själv till Homey.** En ändring du gör direkt i WLED, i WLED-appen, på webbsidan eller med en knapp, syns i Homey inom en sekund eller två. Inget att ställa in.
 - **Firmwareversionen** i inställningarna hålls aktuell efter en WLED-uppdatering.
 
 ### Nytt i 2.4.0
@@ -122,7 +122,7 @@ the colour you picked there.
 - **Effekter fortsätter under glidningen.** En WLED-effekt som är igång spelar vidare medan slingan glider på eller av.
 - **Flöden vet om effekter.** Nya kort: *En effekt startade*, *Effekten stoppades* och *Effekt är / är inte igång*.
   Homey visar också *Effekt igång* på enheten.
-- **Snabbare synk, som du vill ha den.** Ändringar i WLED-appen syns i Homey inom 15 sekunder (förut 30). Den nya
+- **Snabbare synk, som du vill ha den.** Ändringar som görs direkt i WLED syns i Homey inom 15 sekunder (förut 30). Den nya
   inställningen *Synkintervall* ställer in det per slinga, 5–300 sekunder.
 - **Mjukare glidning i en färg.** Första lysdioden stannar inte längre upp innan resten följer efter.
 
@@ -166,7 +166,7 @@ Antalet lysdioder hämtas från WLED när du lägger till enheten.
 
 WLED säger själv till Homey när på/av-läge, ljusstyrka, färg eller effekt ändras. Om den
 anslutningen inte finns läser Homey av WLED var 15:e sekund i stället (inställningen *Synkintervall*), så
-ändringar som görs i WLED-appen syns i Homey, och nästa glidning använder färgen du
+ändringar som görs i WLED-appen eller på webbsidan syns i Homey, och nästa glidning använder färgen du
 valde där.
 
 ### Inställningar
@@ -199,7 +199,7 @@ valde där.
   *Effekt är inte igång* före åtgärden. En slinga som spelar en effekt behåller den, de andra ändras.
 - *En sak vid på, en annan vid av:* använd *Glideffekten är klar* och ett logikkort som kollar taggen
   *Glidriktning*: `on` när slingan har glidit på, `off` när den har glidit av.
-- *Reagera på WLED-appen:* *En effekt startade* körs när någon väljer en effekt i WLED-appen, till exempel för att
+- *Reagera på WLED:* *En effekt startade* körs när någon väljer en effekt i WLED-appen eller på webbsidan, till exempel för att
   dimma andra lampor i rummet. *Effekten stoppades* kan tända dem igen.
 
 ### Felsökning
