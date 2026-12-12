@@ -6,8 +6,10 @@ const { assertValidIp }     = require('../../lib/wled-api');
 const { hsvToRgb, ctToRgb, rgbToHsv } = require('../../lib/color-utils');
 const { WledUdpSender, DEFAULT_PORT, gammaCorrect } = require('../../lib/wled-udp');
 
-// How often to poll WLED for current state (ms)
-const POLL_INTERVAL_MS = 15_000;
+// How often to poll WLED for current state: setting poll_interval_s (2.4.0)
+const POLL_DEFAULT_S = 15;
+const POLL_MIN_S     = 5;
+const POLL_MAX_S     = 300;
 
 // Worm-tail brightness as a fraction of the main color (0 = off, 1 = full)
 const TAIL_BRIGHTNESS = 0.35;
@@ -74,6 +76,10 @@ class WledStripDevice extends Homey.Device {
     );
 
     // ── Settings ────────────────────────────────────────────────────────
+    // Devices paired before 2.4.0 have no sync interval yet
+    if (this.getSetting('poll_interval_s') == null) {
+      await this.setSettings({ poll_interval_s: POLL_DEFAULT_S }).catch(this.error);
+    }
     await this._applySettings();
     // Not awaited: an unreachable WLED must not delay start-up. A slide checks
     // again if this has not finished.
@@ -117,6 +123,15 @@ class WledStripDevice extends Homey.Device {
     if (changedKeys.includes('slide_speed_ms')) {
       const v = newSettings.slide_speed_ms;
       if (v < 0 || v > 500) throw new Error(this.homey.__('settings.speed_range'));
+    }
+
+    if (changedKeys.includes('poll_interval_s')) {
+      const v = newSettings.poll_interval_s;
+      if (!Number.isInteger(v) || v < POLL_MIN_S || v > POLL_MAX_S) {
+        throw new Error(this.homey.__('settings.poll_range', { min: POLL_MIN_S, max: POLL_MAX_S }));
+      }
+      // Settings are saved after this returns: pass the new value on
+      this._startPolling(v);
     }
 
     this.log('Settings validated and applied');
@@ -463,12 +478,12 @@ class WledStripDevice extends Homey.Device {
 
   // ── Polling ──────────────────────────────────────────────────────────────
 
-  _startPolling() {
+  // seconds: the new value from onSettings; otherwise the saved setting.
+  // Anything that is not a whole number 5-300 gives the default 15.
+  _startPolling(seconds = this.getSetting('poll_interval_s')) {
     this._stopPolling();
-    this._pollTimer = this.homey.setInterval(
-      this._poll.bind(this),
-      POLL_INTERVAL_MS,
-    );
+    const s = Number.isInteger(seconds) && seconds >= POLL_MIN_S && seconds <= POLL_MAX_S ? seconds : POLL_DEFAULT_S;
+    this._pollTimer = this.homey.setInterval(this._poll.bind(this), s * 1000);
   }
 
   _stopPolling() {

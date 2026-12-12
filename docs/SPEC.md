@@ -44,7 +44,9 @@ true. No new setting or stored value.
 Flow cards for it (2.4.0, see 4.7): condition `effect_running`, triggers `effect_started` and `effect_stopped`.
 Also read directly by the owner's Circadian flow script: a strip with an effect is skipped.
 
-Poll interval `POLL_INTERVAL_MS` = 15 000 ms (2.4.0; was 30 000).
+Setting `poll_interval_s` (2.4.0, number, whole seconds 5-300, default 15; was a fixed 30 s): how often `_poll` runs.
+Devices paired before 2.4.0 get 15 in `onInit` (`setSettings`, only when the setting is `null`/missing).
+Constants `POLL_DEFAULT_S = 15`, `POLL_MIN_S = 5`, `POLL_MAX_S = 300`.
 
 Settings: `num_leds` (1-1024), `slide_speed_ms` (0-500, ms per LED), `reverse` (boolean), `firmware`, `ip_address`
 (labels). Store: `address` (IPv4).
@@ -109,6 +111,12 @@ As before. Also calls `_cleanOverlay(state)`: no slide runs and the state has a 
 - `effect_stopped` also fires when the strip turns off while an effect runs, and when a colour from Homey sets Solid
   (both make `wled_effect` false). An effect started or stopped in the WLED app is seen at the next poll (up to 15 s).
 
+### 4.8 Sync interval (2.4.0)
+- `onSettings`: `poll_interval_s` changed and not a whole number 5-300: throw `settings.poll_range` (Homey keeps the old
+  value). Otherwise `_startPolling(newValue)`: settings are saved only after `onSettings` returns.
+- `_startPolling(seconds = getSetting('poll_interval_s'))`: stop the old timer, start `homey.setInterval(_poll, s * 1000)`;
+  `s` = `seconds` when it is a whole number 5-300, else 15. Only one timer at a time.
+
 ### 4.6 `WledUdpSender.sendJson(ip, port, obj)`
 One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs it as a normal state command
 (`udp.cpp`, "API over UDP", in 0.14.4, 0.15, 16 and 17-dev).
@@ -127,5 +135,6 @@ One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs 
 - In WLED 0.15 and older, effects that read back their own LEDs may look different near the edge. Not tested.
 - The dim LED at the moving edge exists only in frames, not in the overlay.
 - Playlists and 2D matrices use frames.
-- `wled_effect` and the effect triggers are up to 15 s late for an effect started or stopped in the WLED app.
+- `wled_effect` and the effect triggers are up to one sync interval (default 15 s) late for an effect started or stopped
+  in the WLED app.
 - A colour from Homey changes segment 0 only. If another segment has an effect, `wled_effect` is false until the next poll.

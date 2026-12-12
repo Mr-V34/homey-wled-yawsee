@@ -94,8 +94,8 @@
           "sv": "En effekt startade"
         },
         "hint": {
-          "en": "Runs when the strip starts playing a WLED effect (not Solid). An effect started in the WLED app is seen within 15 seconds.",
-          "sv": "Körs när slingan börjar spela en WLED-effekt (inte Solid). En effekt som startas i WLED-appen syns inom 15 sekunder."
+          "en": "Runs when the strip starts playing a WLED effect (not Solid). An effect started in the WLED app is seen within the sync interval (15 seconds by default).",
+          "sv": "Körs när slingan börjar spela en WLED-effekt (inte Solid). En effekt som startas i WLED-appen syns inom synkintervallet (15 sekunder som standard)."
         },
         "args": [
           {
@@ -112,8 +112,8 @@
           "sv": "Effekten stoppades"
         },
         "hint": {
-          "en": "Runs when a WLED effect stops: the strip goes back to Solid, gets a colour from Homey or turns off. Seen within 15 seconds.",
-          "sv": "Körs när en WLED-effekt slutar: slingan går tillbaka till Solid, får en färg från Homey eller släcks. Syns inom 15 sekunder."
+          "en": "Runs when a WLED effect stops: the strip goes back to Solid, gets a colour from Homey or turns off. Seen within the sync interval.",
+          "sv": "Körs när en WLED-effekt slutar: slingan går tillbaka till Solid, får en färg från Homey eller släcks. Syns inom synkintervallet."
         },
         "args": [
           {
@@ -355,6 +355,22 @@
           "hint": {
             "en": "When enabled, slide animations run right to left instead of left to right.",
             "sv": "När detta är på går glidanimationerna från höger till vänster i stället för vänster till höger."
+          }
+        },
+        {
+          "id": "poll_interval_s",
+          "type": "number",
+          "label": {
+            "en": "Sync interval (seconds)",
+            "sv": "Synkintervall (sekunder)"
+          },
+          "value": 15,
+          "min": 5,
+          "max": 300,
+          "step": 1,
+          "hint": {
+            "en": "How often Homey reads the strip's state from WLED, so changes made in the WLED app show in Homey. 5–300 seconds. Shorter means faster updates but more requests to WLED.",
+            "sv": "Hur ofta Homey läser av slingans läge från WLED, så att ändringar i WLED-appen syns i Homey. 5–300 sekunder. Kortare ger snabbare uppdatering men fler anrop till WLED."
           }
         },
         {

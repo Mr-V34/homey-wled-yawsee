@@ -36,6 +36,8 @@
     "firmware":       "WLED-firmware",
     "ip_address":     "IP-adress",
     "num_leds_range": "Antal lysdioder måste vara mellan 1 och 1024 (angivet: __value__)",
+    "poll_interval_s": "Synkintervall (sekunder)",
+    "poll_range":     "Synkintervallet måste vara ett helt antal sekunder, __min__–__max__",
     "speed_range":    "Glidhastigheten måste vara 0–500 ms"
   },
   "flow": {
