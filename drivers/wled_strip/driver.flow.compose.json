@@ -29,8 +29,8 @@
         "sv": "En effekt startade"
       },
       "hint": {
-        "en": "Runs when the strip starts playing a WLED effect (not Solid). An effect started in the WLED app is seen within the sync interval (15 seconds by default).",
-        "sv": "Körs när slingan börjar spela en WLED-effekt (inte Solid). En effekt som startas i WLED-appen syns inom synkintervallet (15 sekunder som standard)."
+        "en": "Runs when the strip starts playing a WLED effect (not Solid). An effect started in the WLED app is seen within a second or two, or within the sync interval when WLED cannot tell Homey itself.",
+        "sv": "Körs när slingan börjar spela en WLED-effekt (inte Solid). En effekt som startas i WLED-appen syns inom en sekund eller två, eller inom synkintervallet när WLED inte kan säga till själv."
       }
     },
     {
@@ -40,8 +40,8 @@
         "sv": "Effekten stoppades"
       },
       "hint": {
-        "en": "Runs when a WLED effect stops: the strip goes back to Solid, gets a colour from Homey or turns off. Seen within the sync interval.",
-        "sv": "Körs när en WLED-effekt slutar: slingan går tillbaka till Solid, får en färg från Homey eller släcks. Syns inom synkintervallet."
+        "en": "Runs when a WLED effect stops: the strip goes back to Solid, gets a colour from Homey or turns off. Seen within a second or two, or within the sync interval.",
+        "sv": "Körs när en WLED-effekt slutar: slingan går tillbaka till Solid, får en färg från Homey eller släcks. Syns inom en sekund eller två, eller inom synkintervallet."
       }
     }
   ],

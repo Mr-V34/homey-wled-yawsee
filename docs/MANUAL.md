@@ -8,6 +8,11 @@ A short guide to the Homey app for **WLED** LED strips.
 
 ## English
 
+### New in 2.5.0
+
+- **WLED tells Homey itself.** A change made in the WLED app shows in Homey within a second or two. Nothing to set up.
+- **The firmware version** in the settings stays up to date after a WLED update.
+
 ### New in 2.4.0
 
 - **Effects keep playing during a slide.** A running WLED effect stays on while the strip slides on or off.
@@ -51,10 +56,10 @@ The number of LEDs is read from WLED when you add the device.
 | **On/off** | Slides the strip on or off. |
 | **Brightness** | Sets the WLED brightness. |
 | **Colour / Warm–Cool** | Sets the strip colour or white temperature. A running WLED effect stops. |
-| **Effect running** | Shows if the strip is on and plays a WLED effect (read only). Updated within the sync interval (15 seconds by default). |
+| **Effect running** | Shows if the strip is on and plays a WLED effect (read only). Updated within a second or two, or within the sync interval when WLED cannot tell Homey itself. |
 
-Homey checks the on/off state, brightness and colour on the WLED device every 15
-seconds (the *Sync interval* setting), so changes made in the WLED app show up in Homey, and the next slide uses
+WLED tells Homey itself when its on/off state, brightness, colour or effect changes. If that
+connection is not available, Homey checks WLED every 15 seconds instead (the *Sync interval* setting), so changes made in the WLED app show up in Homey, and the next slide uses
 the colour you picked there.
 
 ### Settings
@@ -64,7 +69,7 @@ the colour you picked there.
 | **Number of LEDs** | from WLED | Must match the real number of LEDs on the strip (1–1024). |
 | **Slide speed (ms per LED)** | 25 | Time per LED step (0–500). 0 = as fast as possible. 25 ms × 40 LEDs = 1 second. |
 | **Reverse direction** | off | Run the animation right to left instead of left to right. |
-| **Sync interval (seconds)** | 15 | How often Homey reads the strip from WLED (5–300). Shorter = faster updates, more requests to WLED. |
+| **Sync interval (seconds)** | 15 | How often Homey reads the strip from WLED when WLED cannot tell Homey itself (5–300). Shorter = faster updates, more requests to WLED. |
 | **WLED Firmware** | — | The WLED version (read only). |
 | **IP Address** | — | The address of the device (read only). |
 
@@ -77,7 +82,7 @@ the colour you picked there.
 | Action | **Set slide direction** | Left to right, or right to left. |
 | Action | **Set slide speed** | Milliseconds per LED (0–500). |
 | Trigger | **Sliding effect finished** | Runs when an animation is done, or when the strip switched without animation or was already on or off. Token: *Slide direction* (`on`/`off`). |
-| Trigger | **An effect started** | Runs when the strip starts playing a WLED effect (not Solid). Seen within the sync interval. |
+| Trigger | **An effect started** | Runs when the strip starts playing a WLED effect (not Solid). Seen within a second or two (or the sync interval). |
 | Trigger | **The effect stopped** | Runs when the effect stops: back to Solid, a colour from Homey, or the strip turns off. |
 | Condition | **Effect is / is not running** | True when the strip is on and plays a WLED effect. Lets a flow leave the strip alone. |
 
@@ -106,6 +111,11 @@ the colour you picked there.
 ---
 
 ## Svenska
+
+### Nytt i 2.5.0
+
+- **WLED säger själv till Homey.** En ändring i WLED-appen syns i Homey inom en sekund eller två. Inget att ställa in.
+- **Firmwareversionen** i inställningarna hålls aktuell efter en WLED-uppdatering.
 
 ### Nytt i 2.4.0
 
@@ -152,9 +162,10 @@ Antalet lysdioder hämtas från WLED när du lägger till enheten.
 | **På/av** | Glider på eller av slingan. |
 | **Ljusstyrka** | Ställer in ljusstyrkan i WLED. |
 | **Färg / Varm–Kall** | Ställer in färg eller vit färgtemperatur. En WLED-effekt som är igång stannar. |
-| **Effekt igång** | Visar om slingan är tänd och kör en WLED-effekt (visas bara). Uppdateras inom synkintervallet (15 sekunder som standard). |
+| **Effekt igång** | Visar om slingan är tänd och kör en WLED-effekt (visas bara). Uppdateras inom en sekund eller två, eller inom synkintervallet när WLED inte kan säga till själv. |
 
-Homey läser av på/av-läge, ljusstyrka och färg från WLED-enheten var 15:e sekund (inställningen *Synkintervall*), så
+WLED säger själv till Homey när på/av-läge, ljusstyrka, färg eller effekt ändras. Om den
+anslutningen inte finns läser Homey av WLED var 15:e sekund i stället (inställningen *Synkintervall*), så
 ändringar som görs i WLED-appen syns i Homey, och nästa glidning använder färgen du
 valde där.
 
@@ -165,7 +176,7 @@ valde där.
 | **Antal lysdioder** | från WLED | Måste stämma med antalet lysdioder på slingan (1–1024). |
 | **Glidhastighet (ms per lysdiod)** | 25 | Tid per lysdiod (0–500). 0 = så snabbt som möjligt. 25 ms × 40 lysdioder = 1 sekund. |
 | **Omvänd riktning** | av | Kör animationen från höger till vänster i stället för vänster till höger. |
-| **Synkintervall (sekunder)** | 15 | Hur ofta Homey läser av slingan från WLED (5–300). Kortare = snabbare uppdatering, fler anrop till WLED. |
+| **Synkintervall (sekunder)** | 15 | Hur ofta Homey läser av slingan från WLED när WLED inte kan säga till själv (5–300). Kortare = snabbare uppdatering, fler anrop till WLED. |
 | **WLED-firmware** | — | WLED-versionen (visas bara). |
 | **IP-adress** | — | Enhetens adress (visas bara). |
 
@@ -178,7 +189,7 @@ valde där.
 | Åtgärd | **Ställ in glidriktning** | Vänster till höger, eller höger till vänster. |
 | Åtgärd | **Ställ in glidhastighet** | Millisekunder per lysdiod (0–500). |
 | Utlösare | **Glideffekten är klar** | Körs när en animation är klar, eller när slingan slogs på eller av utan animation eller redan var på eller av. Token: *Glidriktning* (`on`/`off`). |
-| Utlösare | **En effekt startade** | Körs när slingan börjar spela en WLED-effekt (inte Solid). Syns inom synkintervallet. |
+| Utlösare | **En effekt startade** | Körs när slingan börjar spela en WLED-effekt (inte Solid). Syns inom en sekund eller två (eller synkintervallet). |
 | Utlösare | **Effekten stoppades** | Körs när effekten slutar: tillbaka till Solid, en färg från Homey, eller slingan släcks. |
 | Villkor | **Effekt är / är inte igång** | Sant när slingan är tänd och spelar en WLED-effekt. Låter ett flöde låta slingan vara. |
 

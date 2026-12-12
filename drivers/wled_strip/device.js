@@ -5,11 +5,14 @@ const wled                  = require('../../lib/wled-api');
 const { assertValidIp }     = require('../../lib/wled-api');
 const { hsvToRgb, ctToRgb, rgbToHsv } = require('../../lib/color-utils');
 const { WledUdpSender, DEFAULT_PORT, gammaCorrect } = require('../../lib/wled-udp');
+const { WledSocket } = require('../../lib/wled-ws');
 
 // How often to poll WLED for current state: setting poll_interval_s (2.4.0)
 const POLL_DEFAULT_S = 15;
 const POLL_MIN_S     = 5;
 const POLL_MAX_S     = 300;
+// While WLED sends its changes over the WebSocket the poll is only a safety net (2.5.0)
+const WS_SAFETY_POLL_S = 300;
 
 // Worm-tail brightness as a fraction of the main color (0 = off, 1 = full)
 const TAIL_BRIGHTNESS = 0.35;
@@ -46,6 +49,8 @@ class WledStripDevice extends Homey.Device {
     this._udpPort      = DEFAULT_PORT;
     this._udpGamma     = 1;
     this._colorSetAt   = 0;      // time of the last colour change from Homey
+    this._ws           = null;   // WledSocket: WLED sends its changes itself (2.5.0)
+    this._wsOpen       = false;
 
     // UDP realtime sender: one packet per animation frame instead of one HTTP request
     this._udp = new WledUdpSender();
@@ -87,6 +92,11 @@ class WledStripDevice extends Homey.Device {
 
     // ── Poll ────────────────────────────────────────────────────────────
     this._startPolling();
+    this._startSocket();
+    // Not awaited: the firmware label follows a WLED update
+    wled.getInfo(this.getStoreValue('address'))
+      .then(info => this._updateFirmware(info?.ver))
+      .catch(err => this.log(`Firmware check failed (${err.message})`));
 
     await this.setAvailable();
     this.log('Device ready');
@@ -100,12 +110,14 @@ class WledStripDevice extends Homey.Device {
     this.log(`Device "${this.getName()}" removed`);
     this._stopped = true;
     this._stopPolling();
+    this._stopSocket();
     this._closeUdp();
   }
 
   async onUninit() {
     this._stopped = true;
     this._stopPolling();
+    this._stopSocket();
     this._closeUdp();
   }
 
@@ -130,8 +142,9 @@ class WledStripDevice extends Homey.Device {
       if (!Number.isInteger(v) || v < POLL_MIN_S || v > POLL_MAX_S) {
         throw new Error(this.homey.__('settings.poll_range', { min: POLL_MIN_S, max: POLL_MAX_S }));
       }
-      // Settings are saved after this returns: pass the new value on
-      this._startPolling(v);
+      // Settings are saved after this returns: pass the new value on.
+      // While the WebSocket is open the safety poll stays; the value is used when it closes.
+      if (!this._wsOpen) this._startPolling(v);
     }
 
     this.log('Settings validated and applied');
@@ -153,7 +166,9 @@ class WledStripDevice extends Homey.Device {
       return;
     }
     this.log(`mDNS: device available at ${result.address}`);
+    const moved = result.address !== this.getStoreValue('address');
     await this.setStoreValue('address', result.address);
+    if (moved) this._startSocket();
     await this.setSettings({ ip_address: result.address });
     await this._detectUdp();
     await this.setAvailable();
@@ -165,7 +180,9 @@ class WledStripDevice extends Homey.Device {
       return;
     }
     this.log(`mDNS: IP changed to ${result.address}`);
-    this.setStoreValue('address', result.address).catch(this.error);
+    this.setStoreValue('address', result.address)
+      .then(() => this._startSocket())
+      .catch(this.error);
     this.setSettings({ ip_address: result.address }).catch(this.error);
   }
 
@@ -500,22 +517,79 @@ class WledStripDevice extends Homey.Device {
       const ip    = this.getStoreValue('address');
       const state = await wled.getState(ip);
       if (!this._udpChecked) await this._detectUdp();
-
-      // Before onoff: a flow that sees the strip is on also sees the effect
-      await this._setEffect(Boolean(state.on) && this._hasEffect(state) && this._colorSetAt < started);
-      await this.setCapabilityValue('onoff', Boolean(state.on));
-      // SECURITY: clamp bri from untrusted WLED response to valid 0-255 range
-      const bri = Math.max(0, Math.min(255, Number(state.bri) || 128));
-      await this.setCapabilityValue('dim', bri / 255);
-      await this._syncColor(state, started)
-        .catch(err => this.error('Colour sync failed:', err.message));
-      await this._cleanOverlay(state);
-      await this.setAvailable();
-
+      await this._applyState(state, started);
     } catch (err) {
       this.error('Poll failed:', err.message);
       await this.setUnavailable(this.homey.__('errors.offline_reason', { reason: err.message }));
     }
+  }
+
+  // ── WebSocket (2.5.0) ────────────────────────────────────────────────────
+
+  // (Re)starts the socket for the current address. Without a WebSocket in the
+  // runtime the app keeps polling, as before 2.5.0.
+  _startSocket() {
+    this._stopSocket();
+    if (this._stopped) return;
+    if (!WledSocket.available()) {
+      this.log('WebSocket not available, polling only');
+      return;
+    }
+    try {
+      this._ws = new WledSocket(this.getStoreValue('address'), {
+        onState: state => this._onWsState(state),
+        onInfo:  info => this._updateFirmware(info?.ver),
+        onOpen:  () => { this._wsOpen = true;  this._startPolling(WS_SAFETY_POLL_S); },
+        onClose: () => { this._wsOpen = false; if (!this._stopped) this._startPolling(); },
+        log:     msg => this.log(msg),
+        timers:  { setTimeout: (f, ms) => this.homey.setTimeout(f, ms), clearTimeout: t => this.homey.clearTimeout(t) },
+      });
+      this._ws.start();
+    } catch (err) {
+      this.error('WebSocket start failed:', err.message);
+      this._ws = null;
+    }
+  }
+
+  _stopSocket() {
+    const ws = this._ws;
+    this._ws = null;
+    if (ws) ws.stop();
+  }
+
+  // A state WLED sent by itself. Same handling as a poll, except right after a
+  // colour from Homey: a message WLED made before it must not bring the old
+  // colour or effect back.
+  async _onWsState(state) {
+    if (this._animating || this._stopped) return;
+    if (Date.now() - this._colorSetAt < COLOR_SETTLE_MS) return;
+    await this._applyState(state, Date.now())
+      .catch(err => this.error('WebSocket state failed:', err.message));
+  }
+
+  // Keeps the read-only firmware label true after a WLED update
+  async _updateFirmware(ver) {
+    if (ver === undefined || ver === null) return;
+    const label = String(ver).slice(0, 32).replace(/[<>&"']/g, '');
+    if (!label || label === this.getSetting('firmware')) return;
+    this.log(`WLED firmware: ${label}`);
+    await this.setSettings({ firmware: label }).catch(this.error);
+  }
+
+  // A WLED state, from the poll or the WebSocket, shown in Homey.
+  // SECURITY: untrusted WLED response
+  async _applyState(state, started) {
+    if (this._animating) return;
+    // Before onoff: a flow that sees the strip is on also sees the effect
+    await this._setEffect(Boolean(state.on) && this._hasEffect(state) && this._colorSetAt < started);
+    await this.setCapabilityValue('onoff', Boolean(state.on));
+    // SECURITY: clamp bri from untrusted WLED response to valid 0-255 range
+    const bri = Math.max(0, Math.min(255, Number(state.bri) || 128));
+    await this.setCapabilityValue('dim', bri / 255);
+    await this._syncColor(state, started)
+      .catch(err => this.error('Colour sync failed:', err.message));
+    await this._cleanOverlay(state);
+    await this.setAvailable();
   }
 
   // Removes an overlay left in WLED by an interrupted slide (app restart)

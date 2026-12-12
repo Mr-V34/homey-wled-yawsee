@@ -1,7 +1,7 @@
 # YAWSEE: system spec
 
 Written 2026-12-10 by B.Frank for v2.4.0. Kept out of the build by `.homeyignore`.
-Sections 4.3 and 4.7 are new in 2.4.0; the rest describes 2.3.1 as it is.
+Sections 4.3, 4.7 and 4.8 are new in 2.4.0, 4.9 in 2.5.0; the rest describes 2.3.1 as it is.
 
 ## 1. Overview
 
@@ -29,6 +29,7 @@ Two ways to draw a slide:
 | `drivers/wled_strip/device.js` | capabilities, slides, poll, colour sync |
 | `lib/wled-api.js` | HTTP to WLED, IP validation, timeout |
 | `lib/wled-udp.js` | UDP packets to WLED: realtime frames and JSON commands |
+| `lib/wled-ws.js` | WebSocket from WLED: its state after every change, ping, reconnect (2.5.0) |
 | `lib/color-utils.js` | colour conversion |
 | `.homeycompose/capabilities/wled_effect.json` | the capability "Effect running" (2.4.0) |
 
@@ -47,6 +48,10 @@ Also read directly by the owner's Circadian flow script: a strip with an effect 
 Setting `poll_interval_s` (2.4.0, number, whole seconds 5-300, default 15; was a fixed 30 s): how often `_poll` runs.
 Devices paired before 2.4.0 get 15 in `onInit` (`setSettings`, only when the setting is `null`/missing).
 Constants `POLL_DEFAULT_S = 15`, `POLL_MIN_S = 5`, `POLL_MAX_S = 300`.
+
+2.5.0: while the WebSocket is open the poll runs every `WS_SAFETY_POLL_S = 300` s; `poll_interval_s` is used when it is
+closed. Memory only: `_ws` (WledSocket or null), `_wsOpen` (boolean). Setting `firmware` (label) is now also written by
+`_updateFirmware` from `/json/info` at start and from `info.ver` in every WebSocket message (only when it differs).
 
 Settings: `num_leds` (1-1024), `slide_speed_ms` (0-500, ms per LED), `reverse` (boolean), `firmware`, `ip_address`
 (labels). Store: `address` (IPv4).
@@ -117,6 +122,24 @@ As before. Also calls `_cleanOverlay(state)`: no slide runs and the state has a 
 - `_startPolling(seconds = getSetting('poll_interval_s'))`: stop the old timer, start `homey.setInterval(_poll, s * 1000)`;
   `s` = `seconds` when it is a whole number 5-300, else 15. Only one timer at a time.
 
+### 4.9 WebSocket (2.5.0)
+Facts from WLED's source (v0.15.0 and main): on by default; `{state, info}` on connect and after every state change, at most
+once per second (`INTERFACE_UPDATE_COOLDOWN`); text `p` -> `pong`; ESP8266 keeps 3 clients and closes the oldest.
+
+`lib/wled-ws.js` `WledSocket(ip, {onState, onInfo, onOpen, onClose, log, timers, WebSocketClass?})`, `start()`, `stop()`,
+static `available()`:
+- connect `ws://<ip>/ws` (IP checked); no open in 5 s: close. Text only, max 32 KB, `JSON.parse` in try; object `info` ->
+  `onInfo`, object (not array) `state` -> `onState`; anything else ignored.
+- ping `p` every 30 s; no message within 10 s after a ping: close. Any message counts as alive.
+- closed: `onClose` (only if it was open), reconnect after 5, 10, 20, 40, 60, 60 ... s; an open that lasted 60 s starts
+  again at 5 s. `stop()`: all timers cleared, socket closed, no reconnect, never throws.
+
+`device.js`: `_startSocket()` after the first poll timer and on a new IP (mDNS); no global `WebSocket`: log, poll only.
+`onOpen` -> `_startPolling(300)`; `onClose` -> `_startPolling()` (the setting). `_onWsState(state)`: ignored while
+`_animating`/`_stopped` and within `COLOR_SETTLE_MS` after a colour from Homey; else `_applyState(state, now)`, the same
+code the poll uses (`_poll` = `getState` + `_applyState`). A socket error never makes the device unavailable; the poll
+decides that. `onDeleted`/`onUninit` stop the socket.
+
 ### 4.6 `WledUdpSender.sendJson(ip, port, obj)`
 One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs it as a normal state command
 (`udp.cpp`, "API over UDP", in 0.14.4, 0.15, 16 and 17-dev).
@@ -129,12 +152,15 @@ One UDP packet with the JSON text. Same IP and port checks as frames. WLED runs 
 4. No overlay is left in WLED after a slide; after an interrupted one it is gone at the next poll.
 5. Solid light slides exactly as in 2.3.1.
 6. Replies from WLED are untrusted: checked before use.
+7. Never more than one socket and one poll timer per device; nothing left running after delete or uninit (2.5.0).
 
 ## 6. Known limits
 
 - In WLED 0.15 and older, effects that read back their own LEDs may look different near the edge. Not tested.
 - The dim LED at the moving edge exists only in frames, not in the overlay.
 - Playlists and 2D matrices use frames.
-- `wled_effect` and the effect triggers are up to one sync interval (default 15 s) late for an effect started or stopped
-  in the WLED app.
+- `wled_effect` and the effect triggers follow the WLED app within about 1-2 s while the WebSocket is open, otherwise
+  within one sync interval (default 15 s).
+- An ESP8266 WLED keeps 3 WebSocket clients: with several WLED apps open Homey may be closed as the oldest; it reconnects
+  and polls meanwhile. ESP32 limit not checked.
 - A colour from Homey changes segment 0 only. If another segment has an effect, `wled_effect` is false until the next poll.
