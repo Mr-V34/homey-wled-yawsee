@@ -24,7 +24,11 @@
     "sv": "En WLED-effekt fortsätter nu att spela medan slingan glider på eller av. Förut blev slingan enfärgad under glidningen. En glidning i en färg stannar inte längre upp på första lysdioden. Homey visar nu också när en effekt är igång, och nya flödeskort låter dig reagera när en effekt startar eller slutar, eller kolla om en är igång, så att dina flöden kan låta slingan vara. Ändringar i WLED-appen syns nu i Homey inom 15 sekunder i stället för 30, och en ny inställning låter dig välja tiden per slinga."
   },
   "2.5.0": {
-    "en": "WLED now tells Homey itself when something changes, so a change made in the WLED app shows in Homey within a second or two. Homey asks WLED much less often while this works, and goes back to the sync interval if the connection is lost. The WLED firmware version in the settings now stays up to date after a WLED update.",
-    "sv": "WLED säger nu själv till Homey när något ändras, så en ändring i WLED-appen syns i Homey inom en sekund eller två. Homey frågar WLED mycket mer sällan medan det fungerar, och går tillbaka till synkintervallet om anslutningen bryts. WLED-firmwareversionen i inställningarna hålls nu aktuell efter en WLED-uppdatering."
+    "en": "WLED now tells Homey itself when something changes, so a change you make directly in WLED, in the WLED app, on its web page or with a button, shows in Homey within a second or two. Homey asks WLED much less often while this works, and goes back to the sync interval if the connection is lost. The WLED firmware version in the settings now stays up to date after a WLED update.",
+    "sv": "WLED säger nu själv till Homey när något ändras, så en ändring du gör direkt i WLED, i WLED-appen, på webbsidan eller med en knapp, syns i Homey inom en sekund eller två. Homey frågar WLED mycket mer sällan medan det fungerar, och går tillbaka till synkintervallet om anslutningen bryts. WLED-firmwareversionen i inställningarna hålls nu aktuell efter en WLED-uppdatering."
+  },
+  "2.5.1": {
+    "en": "Changes you make directly in WLED, in the WLED app, on its web page or with a button, show in Homey within a second or two. The app description and the manual now say so.",
+    "sv": "Ändringar du gör direkt i WLED, i WLED-appen, på webbsidan eller med en knapp, syns i Homey inom en sekund eller två. Appens beskrivning och manualen säger nu det."
   }
 }
